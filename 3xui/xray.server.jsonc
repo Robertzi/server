@@ -1,0 +1,95 @@
+{
+  "inbounds": [
+    {
+      "listen": "0.0.0.0",
+      "port": 443,
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "$(your_uuid_01)",
+            "level": 0,
+            "email": "$(vision_reality_user)",
+            "flow": "xtls-rprx-vision"
+          }
+        ],
+        "decryption": "none",
+        "fallbacks": [
+          {
+            "dest": "/dev/shm/xhttp_client_upload.sock",
+            "xver": 0    // 不向 xhttp 发送 proxy protocol
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "reality",
+        "realitySettings": {
+          "show": false,
+          "target": "/dev/shm/nginx.sock",
+          "xver": 0,    // 不向 nginx 发送 proxy protocol
+          "serverNames": [
+            "a.yourdomain.com"
+          ],
+          "privateKey": "$(your_privateKey)",
+          "shortIds": ["$(your_shortId)"]
+        },
+        "sockopt": {    // sockopt 按需设置，不必照抄
+          "tcpFastOpen": true,
+          "tcpcongestion": "bbr",
+          "tcpMptcp": true,
+          "tcpNoDelay": true
+        }
+      },
+      "tag": "VISION+REALITY",
+      "sniffing": {    // sniffing 按需设置，不必照抄
+        "enabled": true,
+        "destOverride": ["http", "tls", "quic"],
+        "metadataOnly": false,
+        "routeOnly": true
+      }
+    },
+    {
+      "listen": "/dev/shm/xhttp_client_upload.sock,0666",
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "$(your_uuid_02)",
+            "level": 0,
+            "email": "$(xhttp_user)"
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "host": "",    // 建议服务端不验证 host，能让客户端有更多玩法
+          "path": "/xhttp_client_upload",    // 不要照抄，尽可能将 path 设置得复杂一些
+          "mode": "auto",    // 服务端建议设置为 auto，允许客户端所有的上传模式，能让客户端有更多玩法
+          "extra": {    // extra 里的参数默认已是最优，完全可以不写
+            "noSSEHeader": false,    // 仅服务端，如果有兼容性问题则设为 true
+            "scMaxEachPostBytes": 1000000,    // 允许客户端每个 POST 携带 1MB 数据，仅作用于 packet-up 模式
+            "scMaxBufferedPosts": 30,    // 服务端最多缓存 30 个 POST 请求，仅作用于 packet-up 模式（仅在服务端设置）
+            "xPaddingBytes": "100-1000"
+          }
+        },
+        "sockopt": {
+          "tcpFastOpen": true,
+          "acceptProxyProtocol": false,    // 使用nginx进行反代时，必须设为 false（默认就是false，可不写）
+          "tcpcongestion": "bbr",
+          "tcpMptcp": true,
+          "tcpNoDelay": true
+        }
+      },
+      "tag": "XHTTP_IN",
+      "sniffing": {    // sniffing 按需设置，不必照抄
+        "enabled": true,
+        "destOverride": ["http", "tls", "quic"],
+        "metadataOnly": false,
+        "routeOnly": true
+      }
+    }
+  ]
+}

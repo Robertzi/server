@@ -1,0 +1,21 @@
+[Unit]
+Description=Cloudreve
+Documentation=https://docs.cloudreve.org
+After=network.target
+#After=mysqld.service
+Wants=network.target
+
+[Service]
+WorkingDirectory=/usr/local/cloudreve
+ExecStart=/usr/local/cloudreve/cloudreve
+Restart=on-abnormal
+RestartSec=5s
+KillMode=mixed
+
+# Environment="CR_LICENSE_KEY="
+
+StandardOutput=file:/var/log/cloudreve/info.log
+StandardError=file:/var/log/cloudreve/error.log
+
+[Install]
+WantedBy=multi-user.target

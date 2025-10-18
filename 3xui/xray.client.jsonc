@@ -1,0 +1,327 @@
+{
+  "outbounds": [
+    {    // 出站1: XTLS+Reality
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "$(ip_of_your_vps)",    // 填写 VPS 的 IP
+            "port": 443,
+            "users": [
+              {
+                "id": "$(your_uuid_01)",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision",
+                "level": 0
+              }
+            ]
+          }
+        ]
+      },
+      "tag": "VISION+REALITY",
+      "streamSettings": {
+        "network": "raw",
+        "security": "reality",
+        "realitySettings": {
+          "show": false,
+          "serverName": "a.yourdomain.com",
+          "fingerprint": "chrome",
+          "publicKey": "$(your_publicKey)",
+          "shortId": "$(your_shortId)",
+          "spiderX": "/"
+        },
+        "sockopt": {    // sockopt 按需设置，不必照抄
+          "tcpFastOpen": true,
+          "tcpMptcp": true,
+          "tcpNoDelay": true
+        }
+      },
+      "mux": {
+        "enabled": true,
+        "concurrency": -1,
+        "xudpConcurrency": 16,
+        "xudpProxyUDP443": "reject"
+      }
+    },
+    {    // 出站2: xhttp+Reality 上下行不分离 （上行为 stream-one 模式）
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "$(ip_of_your_vps)",    // 填写 VPS 的 IP
+            "port": 443,
+            "users": [
+              {
+                "id": "$(your_uuid_02)",
+                "encryption": "none",
+                "level": 0
+              }
+            ]
+          }
+        ]
+      },
+      "tag": "XHTTP+REALITY",
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "reality",
+        "realitySettings": {
+          "show": false,
+          "serverName": "a.yourdomain.com",
+          "fingerprint": "chrome",
+          "publicKey": "$(your_publicKey)",
+          "shortId": "$(your_shortId)",
+          "spiderX": "/"
+        },
+        "xhttpSettings": {
+          "host": "",    // xhttp+reality 客户端可以不发送 host
+          "path": "/xhttp_client_upload",    // 不要照抄，尽可能将 path 设置得复杂一些，与服务端保持一致
+          "mode": "auto",    // 也可以写成 stream-one，其他模式不生效
+          "extra": {    // extra 里的参数默认已是最优，完全可以不写
+            "noGRPCHeader": false,    // 不发送 GRPC 响应头，默认 false，即伪装成 GRPC（仅在客户端设置，仅作用于 stream-up/one 模式）
+            "scMaxEachPostBytes": 1000000,    // 客户端每个 POST 携带 1MB 数据，仅作用于 packet-up 模式，不能大于服务端设定的数值
+            "scMinPostsIntervalMs": 30,    // 客户端发起 POST 请求的最小间隔为 30 毫秒，仅作用于 packet-up 模式（仅在客户端设置）
+            "xPaddingBytes": "100-1000",
+            "xmux": {    // 仅在客户端设置
+              "maxConcurrency": "16-32",    // 每条 H2/H3 连接中最多同时存在 16-32 条代理请求，超出后会建立新的连接
+              "maxConnections": 0,    // 不限制同时存在的连接数
+              "cMaxReuseTimes": "64-128",    // 每条连接最多被复用 64-128 次
+              "cMaxLifetimeMs": 0,    // 不限制每条连接的存活时间
+              "hMaxRequestTimes": "800-900",    // 每条连接最多承载 800-900 个请求
+              "hKeepAlivePeriod": 0    // H2/H3 连接空闲时客户端每隔多少秒发一次保活包，默认 0，即 Chrome H2 的 45 秒，或 quic-go H3 的 10 秒
+            }
+          }
+        },
+        "sockopt": {    // sockopt 按需设置，不必照抄
+          "tcpFastOpen": true,
+          "tcpMptcp": true,
+          "tcpNoDelay": true
+        }
+      }
+    },
+    {    // 出站3: 上行 xhttp+TLS+CDN | 下行 xhttp+Reality
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "$(ip_or_domain_of_your_cdn)",    // 此处填写你使用的 CDN 的 IP 或 域名
+            "port": 443,
+            "users": [
+              {
+                "id": "$(your_uuid_02)",
+                "encryption": "none",
+                "level": 0
+              }
+            ]
+          }
+        ]
+      },
+      "tag": "CDN_UP+REALITY_DOWN",
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "b.yourdomain.com",
+          "allowInsecure": false,
+          "alpn": ["h2"],    // h2 已非常丝滑，如果你使用的 CDN 支持 h3 且你所在地区对 UDP 的 QoS 不严重，可以填 "h3"
+          "fingerprint": "chrome"
+        },
+        "xhttpSettings": {
+          "host": "b.yourdomain.com",    // xhttp 过 nginx 时必须要填 host
+          "path": "/xhttp_client_upload",    // 不要照抄，尽可能将 path 设置得复杂一些，与服务端保持一致
+          "mode": "auto",    // 建议 auto，alpn 为 h2 时 stream-up，h3 时 packet-up
+          "extra": {    // extra 里只需要设置 downloadSettings，其余参数默认已是最优，完全可以不写
+            "noGRPCHeader": false,    // 不发送 GRPC 响应头，默认 false，即伪装成 GRPC（仅在客户端设置，仅作用于 stream-up/one 模式）
+            "scMaxEachPostBytes": 1000000,    // 客户端每个 POST 携带 1MB 数据，仅作用于 packet-up 模式，不能大于服务端设定的数值
+            "scMinPostsIntervalMs": 30,    // 客户端发起 POST 请求的最小间隔为 30 毫秒，仅作用于 packet-up 模式（仅在客户端设置）
+            "xPaddingBytes": "100-1000",
+            "xmux": {    // 仅在客户端设置
+              "maxConcurrency": "16-32",    // 每条 H2/H3 连接中最多同时存在 16-32 条代理请求，超出后会建立新的连接
+              "maxConnections": 0,    // 不限制同时存在的连接数
+              "cMaxReuseTimes": "64-128",    // 每条连接最多被复用 64-128 次
+              "cMaxLifetimeMs": 0,    // 不限制每条连接的存活时间
+              "hMaxRequestTimes": "800-900",    // 每条连接最多承载 800-900 个请求
+              "hKeepAlivePeriod": 0    // H2/H3 连接空闲时客户端每隔多少秒发一次保活包，默认 0，即 Chrome H2 的 45 秒，或 quic-go H3 的 10 秒
+            },
+            "downloadSettings": {    // 此处其实就是套娃 xhhtp+reality 的配置，看着很长，但其实没有复杂的配置项
+              "address": "$(ip_of_your_vps)",    // 填写 VPS 的 IP
+              "port": 443,
+              "network": "xhttp",
+              "security": "reality",
+              "realitySettings": {
+                "show": false,
+                "serverName": "a.yourdomain.com",
+                "fingerprint": "chrome",
+                "publicKey": "$(your_publicKey)",
+                "shortId": "$(your_shortId)",
+                "spiderX": "/"
+              },
+              "xhttpSettings": {
+                "host": "",    // xhttp+reality 客户端可以不发送 host
+                "path": "/xhttp_client_upload",
+                "mode": "auto",
+                "extra": {    // extra 里的参数默认已是最优，完全可以不写
+                  "noGRPCHeader": false,
+                  "scMaxEachPostBytes": 1000000,
+                  "scMinPostsIntervalMs": 30,
+                  "xPaddingBytes": "100-1000",
+                  "xmux": {
+                    "maxConcurrency": "16-32",
+                    "maxConnections": 0,
+                    "cMaxReuseTimes": "64-128",
+                    "cMaxLifetimeMs": 0,
+                    "hMaxRequestTimes": "800-900",
+                    "hKeepAlivePeriod": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "sockopt": {    // sockopt 按需设置，不必照抄
+          "tcpFastOpen": true,
+          "tcpMptcp": true,
+          "tcpNoDelay": true
+        }
+      }
+    },
+    {    // 出站4: xhttp+TLS+CDN 上下行不分离
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "$(ip_or_domain_of_your_cdn)",    // 此处填写你使用的 CDN 的 IP 或 域名
+            "port": 443,
+            "users": [
+              {
+                "id": "$(your_uuid_02)",
+                "encryption": "none",
+                "level": 0
+              }
+            ]
+          }
+        ]
+      },
+      "tag": "XHTTP+TLS+CDN",
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "b.yourdomain.com",
+          "allowInsecure": false,
+          "alpn": ["h2"],    // h2 已非常丝滑，如果你使用的 CDN 支持 h3 且你所在地区对 UDP 的 QoS 不严重，可以填 "h3"
+          "fingerprint": "chrome"
+        },
+        "xhttpSettings": {
+          "host": "b.yourdomain.com",    // xhttp 过 nginx 时必须要填 host
+          "path": "/xhttp_client_upload",    // 不要照抄，尽可能将 path 设置得复杂一些，与服务端保持一致
+          "mode": "auto",    // 建议 auto，alpn 为 h2 时 stream-up/one，h3 时 packet-up
+          "extra": {    // extra 里参数默认已是最优，完全可以不写
+            "noGRPCHeader": false,    // 不发送 GRPC 响应头，默认 false，即伪装成 GRPC（仅在客户端设置，仅作用于 stream-up/one 模式）
+            "scMaxEachPostBytes": 1000000,    // 客户端每个 POST 携带 1MB 数据，仅作用于 packet-up 模式，不能大于服务端设定的数值
+            "scMinPostsIntervalMs": 30,    // 客户端发起 POST 请求的最小间隔为 30 毫秒，仅作用于 packet-up 模式（仅在客户端设置）
+            "xPaddingBytes": "100-1000",
+            "xmux": {    // 仅在客户端设置
+              "maxConcurrency": "16-32",    // 每条 H2/H3 连接中最多同时存在 16-32 条代理请求，超出后会建立新的连接
+              "maxConnections": 0,    // 不限制同时存在的连接数
+              "cMaxReuseTimes": "64-128",    // 每条连接最多被复用 64-128 次
+              "cMaxLifetimeMs": 0,    // 不限制每条连接的存活时间
+              "hMaxRequestTimes": "800-900",    // 每条连接最多承载 800-900 个请求
+              "hKeepAlivePeriod": 0    // H2/H3 连接空闲时客户端每隔多少秒发一次保活包，默认 0，即 Chrome H2 的 45 秒，或 quic-go H3 的 10 秒
+            }
+          }
+        },
+        "sockopt": {    // sockopt 按需设置，不必照抄
+          "tcpFastOpen": true,
+          "tcpMptcp": true,
+          "tcpNoDelay": true
+        }
+      }
+    },
+    {    // 出站5: 上行 xhttp+Reality | 下行 xhttp+TLS+CDN
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "$(ip_of_your_vps)",
+            "port": 443,
+            "users": [
+              {
+                "id": "$(your_uuid_02)",
+                "encryption": "none",
+                "level": 0
+              }
+            ]
+          }
+        ]
+      },
+      "tag": "REALITY_UP+CDN_DOWN",
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "reality",
+        "realitySettings": {
+          "show": false,
+          "serverName": "a.yourdomain.com",
+          "fingerprint": "chrome",
+          "publicKey": "$(your_publicKey)",
+          "shortId": "$(your_shortId)",
+          "spiderX": "/"
+        },
+        "xhttpSettings": {
+          "host": "",    // xhttp+reality 客户端可以不发送 host
+          "path": "/xhttp_client_upload",    // 不要照抄，尽可能将 path 设置得复杂一些，与服务端保持一致
+          "mode": "auto",    // 上下行分离时，xhttp+Reality 的上行模式为 stream-up
+          "extra": {    // extra 里只需要设置 downloadSettings，其余参数默认已是最优，完全可以不写
+            "noGRPCHeader": false,    // 不发送 GRPC 响应头，默认 false，即伪装成 GRPC（仅在客户端设置，仅作用于 stream-up/one 模式）
+            "scMaxEachPostBytes": 1000000,    // 客户端每个 POST 携带 1MB 数据，仅作用于 packet-up 模式，不能大于服务端设定的数值
+            "scMinPostsIntervalMs": 30,    // 客户端发起 POST 请求的最小间隔为 30 毫秒，仅作用于 packet-up 模式（仅在客户端设置）
+            "xPaddingBytes": "100-1000",
+            "xmux": {    // 仅在客户端设置
+              "maxConcurrency": "16-32",    // 每条 H2/H3 连接中最多同时存在 16-32 条代理请求，超出后会建立新的连接
+              "maxConnections": 0,    // 不限制同时存在的连接数
+              "cMaxReuseTimes": "64-128",    // 每条连接最多被复用 64-128 次
+              "cMaxLifetimeMs": 0,    // 不限制每条连接的存活时间
+              "hMaxRequestTimes": "800-900",    // 每条连接最多承载 800-900 个请求
+              "hKeepAlivePeriod": 0    // H2/H3 连接空闲时客户端每隔多少秒发一次保活包，默认 0，即 Chrome H2 的 45 秒，或 quic-go H3 的 10 秒
+            },
+            "downloadSettings": {
+              "address": "$(ip_or_domain_of_your_cdn)",    // 此处填写你使用的 CDN 的 IP 或 域名
+              "port": 443,
+              "network": "xhttp",
+              "security": "tls",
+              "tlsSettings": {
+                "serverName": "b.yourdomain.com",
+                "allowInsecure": false,
+                "alpn": ["h2"],    // h2 已非常丝滑，如果你使用的 CDN 支持 h3 且你所在地区对 UDP 的 QoS 不严重，可以填 "h3"
+                "fingerprint": "chrome"
+              },
+              "xhttpSettings": {
+                "host": "b.yourdomain.com",    // xhttp 过 nginx 时必须要填 host
+                "path": "/xhttp_client_upload",    // 不要照抄，尽可能将 path 设置得复杂一些，与服务端保持一致
+                "mode": "auto",    // 建议 auto，alpn 为 h2 时 stream-up，h3 时 packet-up
+                "extra": {    // extra 里参数默认已是最优，完全可以不写
+                  "noGRPCHeader": false,    // 不发送 GRPC 响应头，默认 false，即伪装成 GRPC（仅在客户端设置，仅作用于 stream-up/one 模式）
+                  "scMaxEachPostBytes": 1000000,    // 客户端每个 POST 携带 1MB 数据，仅作用于 packet-up 模式，不能大于服务端设定的数值
+                  "scMinPostsIntervalMs": 30,    // 客户端发起 POST 请求的最小间隔为 30 毫秒，仅作用于 packet-up 模式（仅在客户端设置）
+                  "xPaddingBytes": "100-1000",
+                  "xmux": {    // 仅在客户端设置
+                    "maxConcurrency": "16-32",    // 每条 H2/H3 连接中最多同时存在 16-32 条代理请求，超出后会建立新的连接
+                    "maxConnections": 0,    // 不限制同时存在的连接数
+                    "cMaxReuseTimes": "64-128",    // 每条连接最多被复用 64-128 次
+                    "cMaxLifetimeMs": 0,    // 不限制每条连接的存活时间
+                    "hMaxRequestTimes": "800-900",    // 每条连接最多承载 800-900 个请求
+                    "hKeepAlivePeriod": 0    // H2/H3 连接空闲时客户端每隔多少秒发一次保活包，默认 0，即 Chrome H2 的 45 秒，或 quic-go H3 的 10 秒
+                  }
+                }
+              }
+            }
+          }
+        },
+        "sockopt": {    // sockopt 按需设置，不必照抄
+          "tcpFastOpen": true,
+          "tcpMptcp": true,
+          "tcpNoDelay": true
+        }
+      }
+    }
+  ]
+}
